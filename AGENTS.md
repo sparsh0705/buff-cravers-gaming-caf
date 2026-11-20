@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Front-end-only prototype: booking, cart, tournament and contact flows simulate submission client-side; no backend until the user asks for one. Why: brief requires a functional demo without real payments or auth.
+- Business rules (station ranges, opening hours, roster sizes, package pricing) live in `src/lib/validation.ts` and `src/lib/booking.ts`, covered by `src/test/rules.test.ts`. Why: one source of truth for UI and tests.
+- Menu data lives in `src/lib/menu-data.ts`; the cart stores only item ids + quantities in localStorage. Why: prices always come from the menu, never stale storage.
+- Shared shell (Navbar, Footer, CartSheet, Toaster) mounts once in `src/routes/__root.tsx` inside `CartProvider`. Why: the order drawer must open from any page.
+- All demo data (events, leaderboard, address, prices) must carry a visible prototype label via `PrototypeBadge`/`PrototypeNote`. Why: never present fictional content as verified fact.
