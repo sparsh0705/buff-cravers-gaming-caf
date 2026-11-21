@@ -37,6 +37,7 @@ export interface MenuItem {
   image: string;
   imageAlt: string;
   veg: boolean;
+  allergens?: string[];
   tag?: string;
 }
 
@@ -50,6 +51,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: bossBurger,
     imageAlt: "Double smash burger with melted cheddar and caramelised onions",
     veg: false,
+    allergens: ["Gluten", "Dairy"],
     tag: "Signature",
   },
   {
@@ -61,6 +63,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: chickenBurger,
     imageAlt: "Crispy fried chicken burger with pickles and slaw",
     veg: false,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "smoked-paneer-burger",
@@ -71,6 +74,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: paneerBurger,
     imageAlt: "Grilled paneer burger with lettuce and mint mayo on a sesame bun",
     veg: true,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "pepperoni-pizza",
@@ -81,6 +85,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: pepperoni,
     imageAlt: "Pepperoni pizza with bubbling mozzarella on a wooden board",
     veg: false,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "tandoori-paneer-pizza",
@@ -91,6 +96,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: paneerPizza,
     imageAlt: "Pizza topped with tandoori paneer cubes, peppers and coriander",
     veg: true,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "gg-loaded-fries",
@@ -101,6 +107,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: fries,
     imageAlt: "Bowl of loaded fries with cheese sauce and jalapeños",
     veg: true,
+    allergens: ["Dairy"],
     tag: "Fan favourite",
   },
   {
@@ -112,6 +119,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: wings,
     imageAlt: "Peri-peri chicken wings in a black bowl with dip",
     veg: false,
+    allergens: ["Dairy"],
   },
   {
     id: "loaded-nachos",
@@ -122,6 +130,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: nachos,
     imageAlt: "Nachos topped with cheese, salsa and sour cream",
     veg: true,
+    allergens: ["Dairy"],
   },
   {
     id: "cheesy-garlic-bread",
@@ -132,6 +141,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: garlicBread,
     imageAlt: "Cheesy garlic bread slices on a dark board",
     veg: true,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "mana-shake",
@@ -142,6 +152,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: manaShake,
     imageAlt: "Tall violet blueberry milkshake with whipped cream",
     veg: true,
+    allergens: ["Dairy"],
     tag: "Signature",
   },
   {
@@ -173,6 +184,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: cappuccino,
     imageAlt: "Cappuccino with latte art in a black cup",
     veg: true,
+    allergens: ["Dairy"],
   },
   {
     id: "cold-coffee",
@@ -183,6 +195,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: coldCoffee,
     imageAlt: "Iced coffee with cream swirling through it",
     veg: true,
+    allergens: ["Dairy"],
   },
   {
     id: "caramel-latte",
@@ -193,6 +206,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: caramelLatte,
     imageAlt: "Caramel latte in a glass mug with caramel drizzle",
     veg: true,
+    allergens: ["Dairy"],
   },
   {
     id: "respawn-combo",
@@ -203,6 +217,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: combo,
     imageAlt: "Combo tray with cheeseburger, fries and a cold drink",
     veg: false,
+    allergens: ["Gluten", "Dairy"],
     tag: "Best value",
   },
   {
@@ -214,6 +229,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: pepperoni,
     imageAlt: "Pepperoni pizza, part of the Squad Pizza Box",
     veg: false,
+    allergens: ["Gluten", "Dairy"],
   },
   {
     id: "duo-snack-pack",
@@ -224,6 +240,7 @@ export const MENU_ITEMS: MenuItem[] = [
     image: nachos,
     imageAlt: "Loaded nachos, part of the Duo Snack Pack",
     veg: true,
+    allergens: ["Dairy"],
   },
 ];
 

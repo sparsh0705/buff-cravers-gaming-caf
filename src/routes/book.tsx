@@ -9,7 +9,9 @@ import {
   DURATIONS,
   DURATION_PRICE,
   SQUAD_SIZES,
-  assignStation,
+  PROTOTYPE_BOOKINGS_KEY,
+  allocateStations,
+  availableStations,
   endsBeforeClose,
   estimateTotal,
   formatHour,
@@ -19,6 +21,7 @@ import {
   todayISO,
   type Duration,
   type GamingType,
+  type PrototypeReservation,
   type SquadSize,
 } from "@/lib/booking";
 import { formatINR } from "@/lib/menu-data";
@@ -28,6 +31,7 @@ import { bookingDetailsSchema, fieldErrors } from "@/lib/validation";
 interface BookSearch {
   type?: GamingType;
   duration?: Duration;
+  voucher?: string;
 }
 
 export const Route = createFileRoute("/book")({
@@ -36,6 +40,10 @@ export const Route = createFileRoute("/book")({
     if (search["type"] === "pc" || search["type"] === "console") out.type = search["type"];
     const d = Number(search["duration"]);
     if ((DURATIONS as readonly number[]).includes(d)) out.duration = d as Duration;
+    if (typeof search["voucher"] === "string" && /^GAME-[A-Z0-9]{4}$/i.test(search["voucher"])) {
+      out.voucher = search["voucher"].toUpperCase();
+      out.duration = 1;
+    }
     return out;
   },
   head: () => ({
@@ -58,13 +66,15 @@ const STEPS = ["Choose your buff", "Date & time", "Squad size", "Your details", 
 
 interface Booking {
   ref: string;
-  station: string;
+  stations: string[];
   type: GamingType;
   date: string;
   time: string;
   duration: Duration;
   squad: SquadSize;
+  players: number;
   name: string;
+  voucher?: string;
 }
 
 function formatDate(iso: string): string {
@@ -114,6 +124,7 @@ function OptionCard({
 
 function BookPage() {
   const search = Route.useSearch();
+  const includedVoucher = search.voucher;
   const [step, setStep] = useState(search.type ? 1 : 0);
   const [type, setType] = useState<GamingType | null>(search.type ?? null);
   const [date, setDate] = useState("");
@@ -121,6 +132,7 @@ function BookPage() {
   const [time, setTime] = useState("");
   const [duration, setDuration] = useState<Duration>(search.duration ?? 1);
   const [squad, setSquad] = useState<SquadSize | null>(null);
+  const [exactPlayers, setExactPlayers] = useState(5);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [booking, setBooking] = useState<Booking | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -148,7 +160,12 @@ function BookPage() {
       else if (time && !endsBeforeClose(time, duration))
         e["duration"] = `We close at midnight — a ${duration}-hour session must start by ${formatHour(`${24 - duration}:00`)}`;
     }
-    if (step === 2 && !squad) e["squad"] = "Choose your squad size";
+    if (step === 2) {
+      if (!squad) e["squad"] = "Choose your squad size";
+      if (squad === "5+" && (!Number.isInteger(exactPlayers) || exactPlayers < 5 || exactPlayers > 24)) {
+        e["exactPlayers"] = "Enter a squad size from 5 to 24 players";
+      }
+    }
     if (step === 3 && formData) {
       const parsed = bookingDetailsSchema.safeParse({
         name: String(formData.get("name") ?? ""),
@@ -170,16 +187,26 @@ function BookPage() {
       return;
     }
     if (step === 3 && type && squad) {
-      setBooking({
-        ref: generateRef("BC"),
-        station: assignStation(type),
-        type,
-        date,
-        time,
-        duration,
-        squad,
-        name: String(fd.get("name") ?? "").trim(),
-      });
+      const players = squad === "5+" ? exactPlayers : Number(squad);
+      let reservations: PrototypeReservation[] = [];
+      try {
+        const stored = window.localStorage.getItem(PROTOTYPE_BOOKINGS_KEY);
+        if (stored) reservations = JSON.parse(stored) as PrototypeReservation[];
+      } catch {
+        reservations = [];
+      }
+      const stations = allocateStations(type, players, date, time, duration, reservations);
+      if (!stations) {
+        const remaining = availableStations(type, date, time, duration, reservations).length;
+        const needed = type === "pc" ? players : Math.ceil(players / 4);
+        setErrors({ availability: `Only ${remaining} ${type === "pc" ? "PC" : "console"} station${remaining === 1 ? " is" : "s are"} available for this overlapping time. Your squad needs ${needed}. Pick another time or reduce the squad size.` });
+        return;
+      }
+      const ref = generateRef("BC");
+      try {
+        window.localStorage.setItem(PROTOTYPE_BOOKINGS_KEY, JSON.stringify([...reservations, { ref, type, date, time, duration, stations }]));
+      } catch { /* device-local prototype can still continue */ }
+      setBooking({ ref, stations, type, date, time, duration, squad, players, name: String(fd.get("name") ?? "").trim(), voucher: includedVoucher });
     }
     setStep((s) => Math.min(s + 1, 4));
   };
@@ -191,6 +218,7 @@ function BookPage() {
     setTime("");
     setDuration(1);
     setSquad(null);
+    setExactPlayers(5);
     setErrors({});
     setStep(0);
   };
@@ -301,18 +329,27 @@ function BookPage() {
                         ))}
                       </select>
                     </FieldShell>
-                    <fieldset className="sm:col-span-2" aria-describedby={errors["duration"] ? "duration-error" : undefined}>
+                    <fieldset className="sm:col-span-2" aria-describedby={errors["duration"] ? "duration-error" : includedVoucher ? "voucher-duration-hint" : undefined}>
                       <legend className="text-sm font-medium">
                         Duration <span className="text-primary-soft" aria-hidden="true">*</span>
                       </legend>
                       <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {DURATIONS.map((d) => (
-                          <OptionCard key={d} name="duration" value={String(d)} checked={duration === d} onChange={() => setDuration(d)} className="flex-col p-4">
-                            <span className="font-display text-2xl font-bold">{d}h</span>
-                            <span className="text-sm text-muted-foreground">{formatINR(DURATION_PRICE[d])} / player</span>
-                          </OptionCard>
+                          includedVoucher && d !== 1 ? null : (
+                            <OptionCard key={d} name="duration" value={String(d)} checked={duration === d} onChange={() => !includedVoucher && setDuration(d)} className="flex-col p-4">
+                              <span className="font-display text-2xl font-bold">{d}h</span>
+                              <span className="text-sm text-muted-foreground">
+                                {includedVoucher ? "Included with Respawn Combo" : `${formatINR(DURATION_PRICE[d])} / player`}
+                              </span>
+                            </OptionCard>
+                          )
                         ))}
                       </div>
+                      {includedVoucher && (
+                        <p id="voucher-duration-hint" className="mt-3 text-sm text-primary-soft">
+                          Voucher {includedVoucher} covers one 1-hour PC or console session, so the duration is locked to 1 hour.
+                        </p>
+                      )}
                       {errors["duration"] && <p id="duration-error" className="mt-3 text-sm font-medium text-destructive">{errors["duration"]}</p>}
                     </fieldset>
                   </div>
@@ -323,12 +360,33 @@ function BookPage() {
                     <legend className="sr-only">How many players?</legend>
                     <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
                       {SQUAD_SIZES.map((s) => (
-                        <OptionCard key={s} name="squad" value={s} checked={squad === s} onChange={() => setSquad(s)} className="flex-col items-center justify-center py-7">
+                        <OptionCard key={s} name="squad" value={s} checked={squad === s} onChange={() => { setSquad(s); if (s !== "5+") setExactPlayers(5); }} className="flex-col items-center justify-center py-7">
                           <span className="font-display text-4xl font-extrabold">{s}</span>
                           <span className="text-sm text-muted-foreground">{s === "1" ? "Solo" : "players"}</span>
                         </OptionCard>
                       ))}
                     </div>
+                    {squad === "5+" && (
+                      <div className="mt-5 max-w-xs">
+                        <FieldShell id="exactPlayers" label="Exact number of players" required error={errors["exactPlayers"]} hint="Enter 5–24 players so pricing uses your real squad size.">
+                          <input
+                            id="exactPlayers"
+                            name="exactPlayers"
+                            type="number"
+                            min={5}
+                            max={24}
+                            step={1}
+                            inputMode="numeric"
+                            value={exactPlayers}
+                            onChange={(e) => setExactPlayers(Number(e.target.value))}
+                            aria-required="true"
+                            aria-invalid={errors["exactPlayers"] ? true : undefined}
+                            aria-describedby={errors["exactPlayers"] ? "exactPlayers-error" : "exactPlayers-hint"}
+                            className={fieldInputClass}
+                          />
+                        </FieldShell>
+                      </div>
+                    )}
                     <p id="squad-hint" className="mt-4 text-muted-foreground">
                       {type === "console"
                         ? "Console lounges seat up to 4. Squads of 5+ get neighbouring lounges."
@@ -346,6 +404,12 @@ function BookPage() {
                   </div>
                 )}
               </div>
+
+              {errors["availability"] && (
+                <p role="alert" className="mt-6 rounded-xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+                  {errors["availability"]}
+                </p>
+              )}
 
               <div className="mt-10 flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-between">
                 {step > 0 ? (
@@ -380,8 +444,8 @@ function BookPage() {
                     ["Date", formatDate(booking.date)],
                     ["Time", formatHour(booking.time)],
                     ["Duration", `${booking.duration} hour${booking.duration === 1 ? "" : "s"}`],
-                    ["Squad size", booking.squad === "1" ? "Solo" : `${booking.squad} players`],
-                    ["Your station", booking.station],
+                    ["Squad size", booking.players === 1 ? "Solo" : `${booking.players} players`],
+                    [booking.stations.length === 1 ? "Your station" : "Your stations", booking.stations.join(", ")],
                   ].map(([k, v]) => (
                     <div key={k} className="rounded-xl border border-border bg-surface p-4">
                       <dt className="text-sm text-muted-foreground">{k}</dt>
@@ -389,13 +453,19 @@ function BookPage() {
                     </div>
                   ))}
                 </dl>
+                {booking.voucher && (
+                  <div className="mt-6 rounded-xl border border-primary/60 bg-surface p-4">
+                    <p className="eyebrow">Respawn Combo benefit applied</p>
+                    <p className="mt-2 font-display text-xl font-bold uppercase">₹99 gaming credit applied</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Voucher {booking.voucher} covers one player's 1-hour session. Extra players are charged at the normal ₹99/player prototype rate.</p>
+                  </div>
+                )}
                 <PrototypeNote className="mt-6">
-                  Prototype booking — no station was actually reserved and nothing was charged. Station number is
-                  simulated.
+                  Prototype booking — these stations are held only in this browser so overlapping demo bookings on this device cannot reuse them. Nothing was charged; this is not a real multi-user/server reservation.
                 </PrototypeNote>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                   <Button asChild variant="buff" size="xl">
-                    <Link to="/menu" search={{ deliver: "station", station: booking.station }}>
+                    <Link to="/menu" search={{ deliver: "station", station: booking.stations[0] }}>
                       <UtensilsCrossed aria-hidden="true" /> Add food to session
                     </Link>
                   </Button>
@@ -416,7 +486,7 @@ function BookPage() {
                 ["Date", date ? formatDate(date) : "—"],
                 ["Start", time ? formatHour(time) : "—"],
                 ["Duration", `${duration} hour${duration === 1 ? "" : "s"}`],
-                ["Squad", squad ? (squad === "1" ? "Solo" : `${squad} players`) : "—"],
+                ["Squad", squad ? (squad === "1" ? "Solo" : squad === "5+" ? `${exactPlayers} players` : `${squad} players`) : "—"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 border-b border-border pb-3">
                   <dt className="text-muted-foreground">{k}</dt>
@@ -427,11 +497,15 @@ function BookPage() {
             <div className="mt-5 flex items-baseline justify-between">
               <span className="text-muted-foreground">Estimate</span>
               <span className="font-display text-3xl font-extrabold">
-                {formatINR(estimateTotal(duration, squad ?? "1"))}
+                {includedVoucher
+                  ? formatINR(Math.max(0, estimateTotal(1, squad ?? "1", exactPlayers) - DURATION_PRICE[1]))
+                  : formatINR(estimateTotal(duration, squad ?? "1", exactPlayers))}
               </span>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
-              {squad === "5+" ? "Estimated for 5 players. " : ""}Prototype pricing · pay at the counter.
+              {includedVoucher
+                ? `Voucher ${includedVoucher} applies a ${formatINR(DURATION_PRICE[1])} credit for one player. Prototype pricing · pay any remaining amount at the counter.`
+                : `Prototype pricing · pay at the counter.`}
             </p>
           </aside>
         </div>

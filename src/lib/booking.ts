@@ -62,7 +62,68 @@ export function assignStation(type: GamingType, rand: () => number = Math.random
   return `${type === "pc" ? "PC" : "CON"}-${String(n).padStart(2, "0")}`;
 }
 
-export function estimateTotal(duration: Duration, squad: SquadSize): number {
-  const players = squad === "5+" ? 5 : Number(squad);
+export function estimateTotal(duration: Duration, squad: SquadSize, exactPlayers?: number): number {
+  const players = squad === "5+" ? (exactPlayers ?? 5) : Number(squad);
   return DURATION_PRICE[duration] * players;
+}
+
+export interface PrototypeReservation {
+  ref: string;
+  type: GamingType;
+  date: string;
+  time: string;
+  duration: Duration;
+  stations: string[];
+}
+
+export const PROTOTYPE_BOOKINGS_KEY = "buff-cravers-prototype-bookings-v2";
+
+export function stationsNeeded(type: GamingType, players: number): number {
+  return type === "pc" ? players : Math.ceil(players / 4);
+}
+
+function hourOf(time: string): number {
+  return Number(time.slice(0, 2));
+}
+
+export function sessionsOverlap(startA: string, durationA: number, startB: string, durationB: number): boolean {
+  const a0 = hourOf(startA);
+  const a1 = a0 + durationA;
+  const b0 = hourOf(startB);
+  const b1 = b0 + durationB;
+  return a0 < b1 && b0 < a1;
+}
+
+export function stationIds(type: GamingType): string[] {
+  const max = type === "pc" ? PC_STATIONS : CONSOLE_STATIONS;
+  const prefix = type === "pc" ? "PC" : "CON";
+  return Array.from({ length: max }, (_, i) => `${prefix}-${String(i + 1).padStart(2, "0")}`);
+}
+
+export function availableStations(
+  type: GamingType,
+  date: string,
+  time: string,
+  duration: Duration,
+  reservations: PrototypeReservation[],
+): string[] {
+  const occupied = new Set(
+    reservations
+      .filter((r) => r.type === type && r.date === date && sessionsOverlap(time, duration, r.time, r.duration))
+      .flatMap((r) => r.stations),
+  );
+  return stationIds(type).filter((station) => !occupied.has(station));
+}
+
+export function allocateStations(
+  type: GamingType,
+  players: number,
+  date: string,
+  time: string,
+  duration: Duration,
+  reservations: PrototypeReservation[],
+): string[] | null {
+  const needed = stationsNeeded(type, players);
+  const available = availableStations(type, date, time, duration, reservations);
+  return available.length >= needed ? available.slice(0, needed) : null;
 }

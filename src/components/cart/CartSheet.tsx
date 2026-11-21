@@ -14,6 +14,10 @@ import { fieldErrors, normalizeStation, orderSchema, type OrderMethod } from "@/
 import { useCart } from "./cart-context";
 import { QtyStepper } from "./QtyStepper";
 
+function selectionLabel(id?: string) {
+  return id ? MENU_ITEMS.find((item) => item.id === id)?.name ?? id : "";
+}
+
 interface Confirmation {
   ref: string;
   method: OrderMethod;
@@ -21,6 +25,8 @@ interface Confirmation {
   total: number;
   itemCount: number;
   name: string;
+  gamingVoucher?: string;
+  customizations: string[];
 }
 
 export function CartSheet() {
@@ -46,6 +52,7 @@ export function CartSheet() {
       return;
     }
     setErrors({});
+    const includesRespawnCombo = cart.lines.some((line) => line.id === "respawn-combo" && line.qty > 0);
     setConfirmation({
       ref: generateRef("BO"),
       method: parsed.data.method,
@@ -53,6 +60,16 @@ export function CartSheet() {
       total: cart.subtotal,
       itemCount: cart.count,
       name: parsed.data.name,
+      gamingVoucher: includesRespawnCombo ? generateRef("GAME") : undefined,
+      customizations: cart.lines.flatMap((line) => {
+        if (!line.selections) return [];
+        const item = MENU_ITEMS.find((i) => i.id === line.id);
+        if (!item) return [];
+        const choices = item.id === "squad-pizza-box"
+          ? `Pizzas: ${selectionLabel(line.selections.pizza1)} + ${selectionLabel(line.selections.pizza2)}`
+          : `Drinks: ${selectionLabel(line.selections.drink1)} + ${selectionLabel(line.selections.drink2)}`;
+        return [`${item.name}${line.qty > 1 ? ` ×${line.qty}` : ""} — ${choices}`];
+      }),
     });
     cart.clear();
   };
@@ -105,8 +122,36 @@ export function CartSheet() {
                 <dd className="mt-1 font-display font-bold">{formatINR(confirmation.total)}</dd>
               </div>
             </dl>
+            {confirmation.customizations.length > 0 && (
+              <section className="mt-6 rounded-xl border border-border bg-card p-5" aria-labelledby="combo-choices-title">
+                <h3 id="combo-choices-title" className="font-display text-lg font-bold uppercase">Your combo choices</h3>
+                <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+                  {confirmation.customizations.map((choice) => <li key={choice}>{choice}</li>)}
+                </ul>
+              </section>
+            )}
+            {confirmation.gamingVoucher && (
+              <section className="mt-6 rounded-xl border border-primary/60 bg-card p-5 shadow-glow-purple" aria-labelledby="gaming-voucher-title">
+                <p className="eyebrow">Gaming buff unlocked</p>
+                <h3 id="gaming-voucher-title" className="mt-2 font-display text-2xl font-bold uppercase">
+                  1-hour gaming voucher
+                </h3>
+                <p className="mt-2 text-muted-foreground">
+                  Your Respawn Combo includes one 1-hour PC or console session. Use this prototype voucher at booking or at the counter.
+                </p>
+                <dl className="mt-4 rounded-lg border border-border bg-surface p-4">
+                  <dt className="text-sm text-muted-foreground">Voucher code</dt>
+                  <dd className="mt-1 font-display text-xl font-bold uppercase tracking-wider">{confirmation.gamingVoucher}</dd>
+                </dl>
+                <SheetClose asChild>
+                  <Button asChild variant="buff" size="lg" className="mt-4 w-full">
+                    <Link to="/book" search={{ duration: 1, voucher: confirmation.gamingVoucher }}>Book my included session</Link>
+                  </Button>
+                </SheetClose>
+              </section>
+            )}
             <PrototypeNote className="mt-6">
-              This is a prototype order. Nothing was charged and no real kitchen received it.
+              This is a prototype order. Nothing was charged and no real kitchen received it. Gaming vouchers are simulated and have no cash value.
             </PrototypeNote>
             <div className="mt-auto pt-8">
               <Button variant="line" size="lg" className="w-full" onClick={() => onOpenChange(false)}>
@@ -135,14 +180,23 @@ export function CartSheet() {
                   const item = MENU_ITEMS.find((i) => i.id === line.id);
                   if (!item) return null;
                   return (
-                    <li key={line.id} className="flex gap-4 rounded-lg border border-border bg-card p-3">
+                    <li key={line.lineId ?? line.id} className="flex gap-4 rounded-lg border border-border bg-card p-3">
                       <img src={item.image} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover" />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="font-display font-bold uppercase leading-tight">{item.name}</p>
+                          <div className="min-w-0">
+                            <p className="font-display font-bold uppercase leading-tight">{item.name}</p>
+                            {line.selections && (
+                              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                {item.id === "squad-pizza-box"
+                                  ? `Pizzas: ${selectionLabel(line.selections.pizza1)} + ${selectionLabel(line.selections.pizza2)}`
+                                  : `Drinks: ${selectionLabel(line.selections.drink1)} + ${selectionLabel(line.selections.drink2)}`}
+                              </p>
+                            )}
+                          </div>
                           <button
                             type="button"
-                            onClick={() => cart.remove(item.id)}
+                            onClick={() => cart.remove(line.lineId ?? item.id)}
                             className="-mr-1 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-destructive"
                             aria-label={`Remove ${item.name} from order`}
                           >
@@ -150,7 +204,7 @@ export function CartSheet() {
                           </button>
                         </div>
                         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                          <QtyStepper qty={line.qty} onChange={(q) => cart.setQty(item.id, q)} itemName={item.name} />
+                          <QtyStepper qty={line.qty} onChange={(q) => cart.setQty(line.lineId ?? item.id, q)} itemName={item.name} />
                           <p className="font-display font-bold tabular-nums">{formatINR(item.price * line.qty)}</p>
                         </div>
                       </div>

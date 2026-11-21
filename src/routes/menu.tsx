@@ -47,7 +47,9 @@ function MenuPage() {
   const search = Route.useSearch();
   const cart = useCart();
   const [filter, setFilter] = useState<MenuFilter>("all");
-  const items = filterMenu(filter);
+  const [diet, setDiet] = useState<"all" | "veg" | "nonveg">("all");
+  const categoryItems = filterMenu(filter);
+  const items = categoryItems.filter((item) => diet === "all" || (diet === "veg" ? item.veg : !item.veg));
   const { setMethod, setStation } = cart;
 
   useEffect(() => {
@@ -119,11 +121,37 @@ function MenuPage() {
                 );
               })}
             </div>
+            <div className="mt-3 flex items-center gap-2 border-t border-border pt-3" role="group" aria-label="Filter menu by dietary type">
+              <span className="mr-1 shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Diet</span>
+              {([
+                { id: "all", label: "All" },
+                { id: "veg", label: "Veg" },
+                { id: "nonveg", label: "Non-Veg" },
+              ] as const).map((option) => {
+                const active = diet === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setDiet(option.id)}
+                    className={cn(
+                      "h-10 shrink-0 rounded-full border px-4 font-display text-xs font-bold uppercase tracking-[0.12em] transition-colors",
+                      active
+                        ? "border-transparent bg-foreground text-background"
+                        : "border-border-strong text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <p className="mt-6 text-sm text-muted-foreground" aria-live="polite">
             Showing {items.length} item{items.length === 1 ? "" : "s"}
-            {filter !== "all" ? ` in ${MENU_FILTERS.find((f) => f.id === filter)?.label}` : ""}
+            {filter !== "all" ? ` in ${MENU_FILTERS.find((f) => f.id === filter)?.label}` : ""}{diet !== "all" ? ` · ${diet === "veg" ? "Veg" : "Non-Veg"}` : ""}
           </p>
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -132,7 +160,14 @@ function MenuPage() {
             ))}
           </div>
 
-          <div className="mt-12 flex flex-col gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-10 rounded-2xl border border-border bg-card p-5" role="note" aria-label="Prototype allergen notice">
+            <p className="font-display text-sm font-bold uppercase tracking-[0.14em] text-foreground">Allergen notice</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Allergen tags are prototype guidance based only on ingredients explicitly named on this menu; they are not a complete allergen declaration. Sauces, recipes, substitutions and preparation areas may involve additional allergens or cross-contact. If you have an allergy, confirm the full ingredients and preparation method with staff before ordering.
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
             <PrototypeNote>Prototype menu and pricing. Prices in INR, inclusive of taxes for this concept.</PrototypeNote>
             <Button asChild variant="line" size="lg">
               <Link to="/book">

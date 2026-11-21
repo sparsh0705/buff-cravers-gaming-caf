@@ -76,6 +76,7 @@ describe("booking", () => {
     expect(estimateTotal(1, "1")).toBe(99);
     expect(estimateTotal(3, "2")).toBe(498);
     expect(estimateTotal(5, "1")).toBe(399);
+    expect(estimateTotal(3, "5+", 8)).toBe(1992);
   });
 });
 

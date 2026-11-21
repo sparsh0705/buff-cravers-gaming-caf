@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { addLine, cartCount, cartSubtotal, removeLine, setLineQty, type CartLine } from "@/lib/cart";
+import { addLine, cartCount, cartSubtotal, removeLine, setLineQty, type CartLine, type CartSelections } from "@/lib/cart";
 import { MENU_ITEMS } from "@/lib/menu-data";
 import type { OrderMethod } from "@/lib/validation";
 
@@ -8,9 +8,9 @@ interface CartContextValue {
   lines: CartLine[];
   count: number;
   subtotal: number;
-  add: (id: string) => void;
-  setQty: (id: string, qty: number) => void;
-  remove: (id: string) => void;
+  add: (id: string, selections?: CartSelections) => void;
+  setQty: (lineId: string, qty: number) => void;
+  remove: (lineId: string) => void;
   clear: () => void;
   qtyOf: (id: string) => number;
   open: boolean;
@@ -60,9 +60,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
   }, [lines, hydrated]);
 
-  const add = useCallback((id: string) => setLines((l) => addLine(l, id)), []);
-  const setQty = useCallback((id: string, qty: number) => setLines((l) => setLineQty(l, id, qty)), []);
-  const remove = useCallback((id: string) => setLines((l) => removeLine(l, id)), []);
+  const add = useCallback((id: string, selections?: CartSelections) => setLines((l) => addLine(l, id, 1, selections)), []);
+  const setQty = useCallback((lineId: string, qty: number) => setLines((l) => setLineQty(l, lineId, qty)), []);
+  const remove = useCallback((lineId: string) => setLines((l) => removeLine(l, lineId)), []);
   const clear = useCallback(() => setLines([]), []);
 
   const value = useMemo<CartContextValue>(
@@ -74,7 +74,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQty,
       remove,
       clear,
-      qtyOf: (id) => lines.find((l) => l.id === id)?.qty ?? 0,
+      qtyOf: (id) => lines.filter((l) => l.id === id).reduce((sum, l) => sum + l.qty, 0),
       open,
       setOpen,
       method,
